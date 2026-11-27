@@ -1,0 +1,1291 @@
+{
+  "datasets": [
+    {
+      "name": "kpi",
+      "displayName": "KPIs",
+      "queryLines": [
+        "SELECT count(*) AS listings,\n",
+        "  sum(CASE WHEN number_of_reviews_ltm > 0 THEN 1 ELSE 0 END) AS active_listings,\n",
+        "  sum(number_of_reviews_ltm) AS reviews_ltm,\n",
+        "  percentile_approx(nightly_price, 0.5) AS median_price,\n",
+        "  round(sum(estimated_revenue_l365d) / 1e6, 1) AS est_revenue_m\n",
+        "FROM airbnb.gold.fact_listing_performance\n"
+      ]
+    },
+    {
+      "name": "seasonality",
+      "displayName": "Reviews by month",
+      "queryLines": [
+        "SELECT concat(lpad(d.month, 2, '0'), ' ', d.month_name) AS month_label, d.boston_season,\n",
+        "  round(count(*) / 3, 0) AS avg_reviews\n",
+        "FROM airbnb.gold.fact_reviews f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "WHERE d.year BETWEEN 2023 AND 2025\n",
+        "GROUP BY ALL\n"
+      ]
+    },
+    {
+      "name": "forward",
+      "displayName": "Forward bookings",
+      "queryLines": [
+        "SELECT date_trunc('WEEK', d.full_date) AS week_start,\n",
+        "  round(100 * avg(CAST(f.is_booked AS INT)), 1) AS booked_pct\n",
+        "FROM airbnb.gold.fact_daily_performance f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "GROUP BY 1\n"
+      ]
+    },
+    {
+      "name": "events",
+      "displayName": "Event uplift",
+      "queryLines": [
+        "WITH daily AS (\n",
+        "  SELECT d.full_date, d.month, d.major_event, avg(CAST(f.is_booked AS INT)) AS b\n",
+        "  FROM airbnb.gold.fact_daily_performance f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "  GROUP BY ALL\n",
+        "), m AS (\n",
+        "  SELECT month, avg(b) AS mb FROM daily WHERE major_event IS NULL GROUP BY month\n",
+        ")\n",
+        "SELECT major_event AS event,\n",
+        "  round(100 * avg(b), 1) AS booked_pct,\n",
+        "  round(100 * avg(mb), 1) AS month_baseline_pct,\n",
+        "  round(100 * (avg(b) - avg(mb)), 1) AS uplift_pts\n",
+        "FROM daily JOIN m USING (month)\n",
+        "WHERE major_event IS NOT NULL AND major_event <> 'Student Move-in'\n",
+        "GROUP BY 1\n"
+      ]
+    },
+    {
+      "name": "trend",
+      "displayName": "Reviews by year",
+      "queryLines": [
+        "SELECT d.year, count(*) AS reviews\n",
+        "FROM airbnb.gold.fact_reviews f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "WHERE d.year BETWEEN 2012 AND 2025\n",
+        "GROUP BY 1\n"
+      ]
+    },
+    {
+      "name": "weekday",
+      "displayName": "Reviews by weekday",
+      "queryLines": [
+        "SELECT concat(d.day_of_week, ' ', d.day_name) AS weekday, count(*) AS reviews\n",
+        "FROM airbnb.gold.fact_reviews f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "WHERE d.year BETWEEN 2023 AND 2025\n",
+        "GROUP BY 1\n"
+      ]
+    },
+    {
+      "name": "neighbourhood",
+      "displayName": "Neighbourhood summary",
+      "queryLines": [
+        "SELECT n.neighbourhood_name, n.km_to_boston_common,\n",
+        "  count(*) AS listings,\n",
+        "  sum(f.number_of_reviews_ltm) AS reviews_ltm,\n",
+        "  round(avg(f.nightly_price), 0) AS avg_price,\n",
+        "  round(100 * avg(f.occupancy_rate_l365d), 1) AS occupancy_pct,\n",
+        "  round(sum(f.estimated_revenue_l365d) / 1e6, 2) AS est_revenue_m,\n",
+        "  round(avg(f.review_scores_location), 2) AS location_score\n",
+        "FROM airbnb.gold.fact_listing_performance f\n",
+        "JOIN airbnb.gold.dim_neighbourhood n USING (neighbourhood_key)\n",
+        "GROUP BY ALL\n"
+      ]
+    },
+    {
+      "name": "map",
+      "displayName": "Active listings map",
+      "queryLines": [
+        "SELECT l.latitude, l.longitude, l.listing_name, l.room_type, n.neighbourhood_name, f.number_of_reviews_ltm\n",
+        "FROM airbnb.gold.fact_listing_performance f\n",
+        "JOIN airbnb.gold.dim_listing l USING (listing_key)\n",
+        "JOIN airbnb.gold.dim_neighbourhood n ON n.neighbourhood_key = l.neighbourhood_key\n",
+        "WHERE f.number_of_reviews_ltm > 0\n"
+      ]
+    },
+    {
+      "name": "top5",
+      "displayName": "Top 5 investments",
+      "queryLines": [
+        "SELECT investment_rank AS rank, listing_name, neighbourhood_name, bedrooms, nightly_price,\n",
+        "  estimated_revenue_l365d, revenue_per_bedroom, review_scores_rating, number_of_reviews_ltm, investment_score, listing_url\n",
+        "FROM airbnb.gold.investment_scorecard\n",
+        "WHERE investment_rank <= 5\n"
+      ]
+    },
+    {
+      "name": "scorecard",
+      "displayName": "Investment scorecard",
+      "queryLines": [
+        "SELECT listing_name, neighbourhood_name, bedrooms, nightly_price, estimated_revenue_l365d,\n",
+        "  investment_score, investment_rank <= 5 AS is_top5\n",
+        "FROM airbnb.gold.investment_scorecard\n"
+      ]
+    },
+    {
+      "name": "mix",
+      "displayName": "Room type & licence",
+      "queryLines": [
+        "SELECT room_type, license_status, count(*) AS listings\n",
+        "FROM airbnb.gold.dim_listing GROUP BY ALL\n"
+      ]
+    },
+    {
+      "name": "hosts",
+      "displayName": "Host size",
+      "queryLines": [
+        "SELECT CASE WHEN host_listing_count = 1 THEN '1 listing'\n",
+        "            WHEN host_listing_count <= 10 THEN '2-10 listings'\n",
+        "            ELSE '11+ listings' END AS host_size,\n",
+        "  count(*) AS listings\n",
+        "FROM airbnb.gold.dim_listing GROUP BY 1\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Boston at a glance",
+      "layout": [
+        {
+          "widget": {
+            "name": "w1",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Boston through Airbnb dataInside Airbnb Boston snapshot (scraped 19–20 Sep 2026): **4,368 listings**, **267,731 reviews since 2009**, and a forward 365-day availability calendar. Reviews are the standard proxy for completed stays (~1 review per 2 stays)."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "w2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "listings",
+                      "expression": "`listings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "listings",
+                  "displayName": "Listings"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Listings"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "active_listings",
+                      "expression": "`active_listings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_listings",
+                  "displayName": "Active (reviewed in last 12m)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active (reviewed in last 12m)"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "reviews_ltm",
+                      "expression": "`reviews_ltm`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "reviews_ltm",
+                  "displayName": "Reviews last 12m"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Reviews last 12m"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "median_price",
+                      "expression": "`median_price`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "median_price",
+                  "displayName": "Median nightly price ($)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Median nightly price ($)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "est_revenue_m",
+                      "expression": "`est_revenue_m`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "est_revenue_m",
+                  "displayName": "Est. host revenue L365D ($M)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Est. host revenue L365D ($M)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "trend",
+                  "fields": [
+                    {
+                      "name": "year",
+                      "expression": "`year`"
+                    },
+                    {
+                      "name": "reviews",
+                      "expression": "`reviews`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "year",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Year"
+                },
+                "y": {
+                  "fieldName": "reviews",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Reviews"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Demand has more than doubled since 2019 – COVID halved it in 2020, full recovery by 2022"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "w8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hosts",
+                  "fields": [
+                    {
+                      "name": "host_size",
+                      "expression": "`host_size`"
+                    },
+                    {
+                      "name": "listings",
+                      "expression": "`listings`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "listings",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Listings"
+                },
+                "color": {
+                  "fieldName": "host_size",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Host size"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "43% of listings are run by hosts with 11+ listings"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 5,
+            "width": 2,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "w9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "mix",
+                  "fields": [
+                    {
+                      "name": "room_type",
+                      "expression": "`room_type`"
+                    },
+                    {
+                      "name": "listings",
+                      "expression": "`listings`"
+                    },
+                    {
+                      "name": "license_status",
+                      "expression": "`license_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "room_type",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Room type"
+                },
+                "y": {
+                  "fieldName": "listings",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Listings"
+                },
+                "color": {
+                  "fieldName": "license_status",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "license_status"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Two-thirds of supply is entire homes; 1 in 4 listings has no STR licence"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "when",
+      "displayName": "Q1 When to visit",
+      "layout": [
+        {
+          "widget": {
+            "name": "w10",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Q1 · Which is the busiest time of year to visit?**Fall is peak season.** October is the busiest month (avg 5,100 reviews 2023–25, 3.3× January), followed by September and August. Weekends dominate – reviews spike on Sunday/Monday check-outs. The forward calendar confirms it: Sep–Oct 2026 are 63–76% booked vs ~28% in Jan–Feb (near-term weeks always look fuller, so compare like-for-like). The **Boston Marathon** is the standout event: +15 pts booked vs the rest of April."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w11",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "seasonality",
+                  "fields": [
+                    {
+                      "name": "month_label",
+                      "expression": "`month_label`"
+                    },
+                    {
+                      "name": "avg_reviews",
+                      "expression": "`avg_reviews`"
+                    },
+                    {
+                      "name": "boston_season",
+                      "expression": "`boston_season`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month_label",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "avg_reviews",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Avg reviews"
+                },
+                "color": {
+                  "fieldName": "boston_season",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "boston_season"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "October is the busiest month to visit (avg reviews per month, 2023–2025)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "w12",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "weekday",
+                  "fields": [
+                    {
+                      "name": "weekday",
+                      "expression": "`weekday`"
+                    },
+                    {
+                      "name": "reviews",
+                      "expression": "`reviews`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "weekday",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Weekday"
+                },
+                "y": {
+                  "fieldName": "reviews",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Reviews 2023–25"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Sunday & Monday check-outs → weekend city breaks"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 2,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "w13",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "forward",
+                  "fields": [
+                    {
+                      "name": "week_start",
+                      "expression": "`week_start`"
+                    },
+                    {
+                      "name": "booked_pct",
+                      "expression": "`booked_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "week_start",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Week"
+                },
+                "y": {
+                  "fieldName": "booked_pct",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "% nights unavailable"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Forward calendar: % of nights already booked/blocked (Sep 2026 → Sep 2027)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "w14",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "events",
+                  "fields": [
+                    {
+                      "name": "event",
+                      "expression": "`event`"
+                    },
+                    {
+                      "name": "uplift_pts",
+                      "expression": "`uplift_pts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "event",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Event"
+                },
+                "y": {
+                  "fieldName": "uplift_pts",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Uplift (pts booked)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Event uplift: Marathon week is +15 pts vs rest of April"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 9,
+            "width": 2,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "where",
+      "displayName": "Q2 Where to stay",
+      "layout": [
+        {
+          "widget": {
+            "name": "w15",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Q2 · Which is the most popular part of the city?**Downtown** leads on every demand measure: most reviews in the last 12 months (7,436), highest host revenue (~$14.7M) and 0.4 km from Boston Common. **East Boston** is the surprise #2 – airport proximity and lower prices ($257 vs $450 Downtown) give it the highest volume per listing. **Back Bay, Beacon Hill & North End** have the best location scores (4.94–4.96)."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w16",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "neighbourhood",
+                  "fields": [
+                    {
+                      "name": "neighbourhood_name",
+                      "expression": "`neighbourhood_name`"
+                    },
+                    {
+                      "name": "reviews_ltm",
+                      "expression": "`reviews_ltm`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "neighbourhood_name",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Neighbourhood"
+                },
+                "y": {
+                  "fieldName": "reviews_ltm",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Reviews LTM"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Downtown and East Boston attract the most guests (reviews, last 12 months)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "w17",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "map",
+                  "fields": [
+                    {
+                      "name": "latitude",
+                      "expression": "`latitude`"
+                    },
+                    {
+                      "name": "longitude",
+                      "expression": "`longitude`"
+                    },
+                    {
+                      "name": "room_type",
+                      "expression": "`room_type`"
+                    },
+                    {
+                      "name": "listing_name",
+                      "expression": "`listing_name`"
+                    },
+                    {
+                      "name": "number_of_reviews_ltm",
+                      "expression": "`number_of_reviews_ltm`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "point-map",
+              "encodings": {
+                "coordinates": {
+                  "latitude": {
+                    "fieldName": "latitude",
+                    "displayName": "latitude"
+                  },
+                  "longitude": {
+                    "fieldName": "longitude",
+                    "displayName": "longitude"
+                  }
+                },
+                "color": {
+                  "fieldName": "room_type",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Room type"
+                },
+                "size": {
+                  "fieldName": "number_of_reviews_ltm",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Reviews LTM"
+                },
+                "extra": [
+                  {
+                    "fieldName": "listing_name",
+                    "displayName": "Listing"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active listings cluster around the downtown core and the airport"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "w18",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "neighbourhood",
+                  "fields": [
+                    {
+                      "name": "neighbourhood_name",
+                      "expression": "`neighbourhood_name`"
+                    },
+                    {
+                      "name": "km_to_boston_common",
+                      "expression": "`km_to_boston_common`"
+                    },
+                    {
+                      "name": "listings",
+                      "expression": "`listings`"
+                    },
+                    {
+                      "name": "reviews_ltm",
+                      "expression": "`reviews_ltm`"
+                    },
+                    {
+                      "name": "avg_price",
+                      "expression": "`avg_price`"
+                    },
+                    {
+                      "name": "occupancy_pct",
+                      "expression": "`occupancy_pct`"
+                    },
+                    {
+                      "name": "est_revenue_m",
+                      "expression": "`est_revenue_m`"
+                    },
+                    {
+                      "name": "location_score",
+                      "expression": "`location_score`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "neighbourhood_name",
+                    "displayName": "Neighbourhood"
+                  },
+                  {
+                    "fieldName": "km_to_boston_common",
+                    "displayName": "km to Common"
+                  },
+                  {
+                    "fieldName": "listings",
+                    "displayName": "Listings"
+                  },
+                  {
+                    "fieldName": "reviews_ltm",
+                    "displayName": "Reviews LTM"
+                  },
+                  {
+                    "fieldName": "avg_price",
+                    "displayName": "Avg price $"
+                  },
+                  {
+                    "fieldName": "occupancy_pct",
+                    "displayName": "Occupancy %"
+                  },
+                  {
+                    "fieldName": "est_revenue_m",
+                    "displayName": "Est revenue $M"
+                  },
+                  {
+                    "fieldName": "location_score",
+                    "displayName": "Location score"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Neighbourhood scorecard"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "invest",
+      "displayName": "Q3 Where to invest",
+      "layout": [
+        {
+          "widget": {
+            "name": "w19",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Q3 · Top 5 properties to consider investing inEligible: entire home, Boston STR licence, short-stay (min nights < 28), ≥10 reviews in last 12 months, rating ≥ 4.8, host with ≤ 10 listings (excludes managed apartment blocks). **Score** = weighted percentile of est. revenue (35%), occupancy (20%), revenue per bedroom (15%), demand (15%) and rating (15%). 437 listings qualify; the top 5 are all in the walkable core (Downtown ×4, North End), each earning ~$195k–$386k a year at ~70% occupancy with 4.97–5.0 ratings."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w20",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "top5",
+                  "fields": [
+                    {
+                      "name": "rank",
+                      "expression": "`rank`"
+                    },
+                    {
+                      "name": "listing_name",
+                      "expression": "`listing_name`"
+                    },
+                    {
+                      "name": "neighbourhood_name",
+                      "expression": "`neighbourhood_name`"
+                    },
+                    {
+                      "name": "bedrooms",
+                      "expression": "`bedrooms`"
+                    },
+                    {
+                      "name": "nightly_price",
+                      "expression": "`nightly_price`"
+                    },
+                    {
+                      "name": "estimated_revenue_l365d",
+                      "expression": "`estimated_revenue_l365d`"
+                    },
+                    {
+                      "name": "revenue_per_bedroom",
+                      "expression": "`revenue_per_bedroom`"
+                    },
+                    {
+                      "name": "review_scores_rating",
+                      "expression": "`review_scores_rating`"
+                    },
+                    {
+                      "name": "number_of_reviews_ltm",
+                      "expression": "`number_of_reviews_ltm`"
+                    },
+                    {
+                      "name": "investment_score",
+                      "expression": "`investment_score`"
+                    },
+                    {
+                      "name": "listing_url",
+                      "expression": "`listing_url`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "rank",
+                    "displayName": "Rank"
+                  },
+                  {
+                    "fieldName": "listing_name",
+                    "displayName": "Listing"
+                  },
+                  {
+                    "fieldName": "neighbourhood_name",
+                    "displayName": "Neighbourhood"
+                  },
+                  {
+                    "fieldName": "bedrooms",
+                    "displayName": "Beds"
+                  },
+                  {
+                    "fieldName": "nightly_price",
+                    "displayName": "Price $"
+                  },
+                  {
+                    "fieldName": "estimated_revenue_l365d",
+                    "displayName": "Est revenue L365D $"
+                  },
+                  {
+                    "fieldName": "revenue_per_bedroom",
+                    "displayName": "Revenue / bedroom $"
+                  },
+                  {
+                    "fieldName": "review_scores_rating",
+                    "displayName": "Rating"
+                  },
+                  {
+                    "fieldName": "number_of_reviews_ltm",
+                    "displayName": "Reviews LTM"
+                  },
+                  {
+                    "fieldName": "investment_score",
+                    "displayName": "Score"
+                  },
+                  {
+                    "fieldName": "listing_url",
+                    "displayName": "Link"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top 5 investment candidates"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "w21",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "scorecard",
+                  "fields": [
+                    {
+                      "name": "nightly_price",
+                      "expression": "`nightly_price`"
+                    },
+                    {
+                      "name": "estimated_revenue_l365d",
+                      "expression": "`estimated_revenue_l365d`"
+                    },
+                    {
+                      "name": "is_top5",
+                      "expression": "`is_top5`"
+                    },
+                    {
+                      "name": "listing_name",
+                      "expression": "`listing_name`"
+                    },
+                    {
+                      "name": "neighbourhood_name",
+                      "expression": "`neighbourhood_name`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "nightly_price",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Nightly price $"
+                },
+                "y": {
+                  "fieldName": "estimated_revenue_l365d",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Est revenue L365D $"
+                },
+                "color": {
+                  "fieldName": "is_top5",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Top 5"
+                },
+                "extra": [
+                  {
+                    "fieldName": "listing_name",
+                    "displayName": "Listing"
+                  },
+                  {
+                    "fieldName": "neighbourhood_name",
+                    "displayName": "Neighbourhood"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "All 437 eligible listings: price vs estimated annual revenue"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "w22",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Caveats:** revenue and occupancy are Inside Airbnb estimates (occupancy capped at 70%), based on current price × estimated nights; validate with purchase price, HOA/fees and Boston's STR rules (owner-occupancy) before investing."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 6,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ]
+}
