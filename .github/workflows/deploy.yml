@@ -1,0 +1,41 @@
+name: Deploy Databricks bundle
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Bundle target
+        type: choice
+        options: [dev, qa, prod]
+        default: dev
+
+concurrency:
+  group: deploy-${{ github.event_name == 'release' && 'prod' || github.event_name == 'push' && 'qa' || inputs.target || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'release' && 'prod' || github.event_name == 'push' && 'qa' || inputs.target || 'dev' }}
+    env:
+      TARGET: ${{ github.event_name == 'release' && 'prod' || github.event_name == 'push' && 'qa' || inputs.target || 'dev' }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+
+      - name: Validate
+        run: databricks bundle validate -t "$TARGET"
+
+      - name: Deploy
+        run: databricks bundle deploy -t "$TARGET" --auto-approve
+
+      - name: Smoke test (QA)
+        if: env.TARGET == 'qa'
+        run: databricks bundle run -t qa airbnb_streaming_job

@@ -4,23 +4,23 @@
 -- MAGIC
 -- MAGIC Lakeflow Declarative Pipeline source for **airbnb_streaming_pipeline**.
 -- MAGIC
--- MAGIC - **Bronze** (`airbnb.bronze.*`): streaming tables. Auto Loader picks up only new CSV files in `/Volumes/airbnb/raw/landing/<entity>/`. Columns kept as STRING, plus audit columns.
--- MAGIC - **Silver** (`airbnb.silver.*`): streaming tables kept up to date with AUTO CDC (SCD type 1). Each run casts types, applies data quality checks and upserts by key, so a newer file version replaces older rows.
+-- MAGIC - **Bronze** (`${catalog}.bronze.*`): streaming tables. Auto Loader picks up only new CSV files in `/Volumes/${catalog}/raw/landing/<entity>/`. Columns kept as STRING, plus audit columns.
+-- MAGIC - **Silver** (`${catalog}.silver.*`): streaming tables kept up to date with AUTO CDC (SCD type 1). Each run casts types, applies data quality checks and upserts by key, so a newer file version replaces older rows.
 -- MAGIC
 -- MAGIC Files land via notebook **01 Ingest ADLS to Landing**. Run both through the **airbnb_streaming_job** job.
 
 -- COMMAND ----------
 
 -- DBTITLE 1,bronze.neighbourhoods
-CREATE OR REFRESH STREAMING TABLE airbnb.bronze.neighbourhoods
-COMMENT 'Bronze: raw neighbourhoods CSV files streamed from /Volumes/airbnb/raw/landing/neighbourhoods/'
+CREATE OR REFRESH STREAMING TABLE ${catalog}.bronze.neighbourhoods
+COMMENT 'Bronze: raw neighbourhoods CSV files streamed from /Volumes/${catalog}/raw/landing/neighbourhoods/'
 AS SELECT
   *,
   _metadata.file_path AS _source_file,
   _metadata.file_modification_time AS _file_modification_time,
   current_timestamp() AS _ingested_at
 FROM STREAM read_files(
-  '/Volumes/airbnb/raw/landing/neighbourhoods/',
+  '/Volumes/${catalog}/raw/landing/neighbourhoods/',
   format => 'csv',
   header => true,
   multiLine => true,
@@ -32,15 +32,15 @@ FROM STREAM read_files(
 -- COMMAND ----------
 
 -- DBTITLE 1,bronze.listings
-CREATE OR REFRESH STREAMING TABLE airbnb.bronze.listings
-COMMENT 'Bronze: raw listings CSV files streamed from /Volumes/airbnb/raw/landing/listings/'
+CREATE OR REFRESH STREAMING TABLE ${catalog}.bronze.listings
+COMMENT 'Bronze: raw listings CSV files streamed from /Volumes/${catalog}/raw/landing/listings/'
 AS SELECT
   *,
   _metadata.file_path AS _source_file,
   _metadata.file_modification_time AS _file_modification_time,
   current_timestamp() AS _ingested_at
 FROM STREAM read_files(
-  '/Volumes/airbnb/raw/landing/listings/',
+  '/Volumes/${catalog}/raw/landing/listings/',
   format => 'csv',
   header => true,
   multiLine => true,
@@ -52,15 +52,15 @@ FROM STREAM read_files(
 -- COMMAND ----------
 
 -- DBTITLE 1,bronze.calendar
-CREATE OR REFRESH STREAMING TABLE airbnb.bronze.calendar
-COMMENT 'Bronze: raw calendar CSV files streamed from /Volumes/airbnb/raw/landing/calendar/'
+CREATE OR REFRESH STREAMING TABLE ${catalog}.bronze.calendar
+COMMENT 'Bronze: raw calendar CSV files streamed from /Volumes/${catalog}/raw/landing/calendar/'
 AS SELECT
   *,
   _metadata.file_path AS _source_file,
   _metadata.file_modification_time AS _file_modification_time,
   current_timestamp() AS _ingested_at
 FROM STREAM read_files(
-  '/Volumes/airbnb/raw/landing/calendar/',
+  '/Volumes/${catalog}/raw/landing/calendar/',
   format => 'csv',
   header => true,
   multiLine => true,
@@ -72,15 +72,15 @@ FROM STREAM read_files(
 -- COMMAND ----------
 
 -- DBTITLE 1,bronze.reviews
-CREATE OR REFRESH STREAMING TABLE airbnb.bronze.reviews
-COMMENT 'Bronze: raw reviews CSV files streamed from /Volumes/airbnb/raw/landing/reviews/'
+CREATE OR REFRESH STREAMING TABLE ${catalog}.bronze.reviews
+COMMENT 'Bronze: raw reviews CSV files streamed from /Volumes/${catalog}/raw/landing/reviews/'
 AS SELECT
   *,
   _metadata.file_path AS _source_file,
   _metadata.file_modification_time AS _file_modification_time,
   current_timestamp() AS _ingested_at
 FROM STREAM read_files(
-  '/Volumes/airbnb/raw/landing/reviews/',
+  '/Volumes/${catalog}/raw/landing/reviews/',
   format => 'csv',
   header => true,
   multiLine => true,
@@ -101,12 +101,12 @@ AS SELECT
   _ingested_at,
   _source_file,
   _file_modification_time
-FROM STREAM(airbnb.bronze.neighbourhoods);
+FROM STREAM(${catalog}.bronze.neighbourhoods);
 
-CREATE OR REFRESH STREAMING TABLE airbnb.silver.neighbourhoods
+CREATE OR REFRESH STREAMING TABLE ${catalog}.silver.neighbourhoods
 COMMENT 'Silver: cleaned neighbourhoods';
 
-CREATE FLOW neighbourhoods_upsert AS AUTO CDC INTO airbnb.silver.neighbourhoods
+CREATE FLOW neighbourhoods_upsert AS AUTO CDC INTO ${catalog}.silver.neighbourhoods
 FROM STREAM(neighbourhoods_clean)
 KEYS (neighbourhood)
 SEQUENCE BY _file_modification_time
@@ -220,12 +220,12 @@ AS SELECT
   _ingested_at,
   _source_file,
   _file_modification_time
-FROM STREAM(airbnb.bronze.listings);
+FROM STREAM(${catalog}.bronze.listings);
 
-CREATE OR REFRESH STREAMING TABLE airbnb.silver.listings
+CREATE OR REFRESH STREAMING TABLE ${catalog}.silver.listings
 COMMENT 'Silver: typed and cleaned listings';
 
-CREATE FLOW listings_upsert AS AUTO CDC INTO airbnb.silver.listings
+CREATE FLOW listings_upsert AS AUTO CDC INTO ${catalog}.silver.listings
 FROM STREAM(listings_clean)
 KEYS (listing_id)
 SEQUENCE BY _file_modification_time
@@ -249,12 +249,12 @@ AS SELECT
   _ingested_at,
   _source_file,
   _file_modification_time
-FROM STREAM(airbnb.bronze.calendar);
+FROM STREAM(${catalog}.bronze.calendar);
 
-CREATE OR REFRESH STREAMING TABLE airbnb.silver.calendar
+CREATE OR REFRESH STREAMING TABLE ${catalog}.silver.calendar
 COMMENT 'Silver: typed and cleaned calendar availability';
 
-CREATE FLOW calendar_upsert AS AUTO CDC INTO airbnb.silver.calendar
+CREATE FLOW calendar_upsert AS AUTO CDC INTO ${catalog}.silver.calendar
 FROM STREAM(calendar_clean)
 KEYS (listing_id, calendar_date)
 SEQUENCE BY _file_modification_time
@@ -279,12 +279,12 @@ AS SELECT
   _ingested_at,
   _source_file,
   _file_modification_time
-FROM STREAM(airbnb.bronze.reviews);
+FROM STREAM(${catalog}.bronze.reviews);
 
-CREATE OR REFRESH STREAMING TABLE airbnb.silver.reviews
+CREATE OR REFRESH STREAMING TABLE ${catalog}.silver.reviews
 COMMENT 'Silver: typed and cleaned reviews';
 
-CREATE FLOW reviews_upsert AS AUTO CDC INTO airbnb.silver.reviews
+CREATE FLOW reviews_upsert AS AUTO CDC INTO ${catalog}.silver.reviews
 FROM STREAM(reviews_clean)
 KEYS (review_id, listing_id)
 SEQUENCE BY _file_modification_time

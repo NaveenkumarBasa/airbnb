@@ -1,0 +1,56 @@
+resources:
+  pipelines:
+    airbnb_streaming_pipeline:
+      name: airbnb_streaming_pipeline
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      configuration:
+        catalog: ${var.catalog}
+      libraries:
+        - notebook:
+            path: ../streaming/02 Streaming Pipeline.sql
+        - notebook:
+            path: ../streaming/03 Gold Layer.sql
+
+  jobs:
+    airbnb_streaming_job:
+      name: airbnb_streaming_job
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: Europe/London
+        pause_status: ${var.schedule_pause_status}
+      tasks:
+        - task_key: setup_catalog
+          notebook_task:
+            notebook_path: ../streaming/00 Setup Catalog.py
+            base_parameters:
+              catalog: ${var.catalog}
+              managed_location: ${var.managed_location}
+
+        - task_key: ingest_adls_to_landing
+          depends_on:
+            - task_key: setup_catalog
+          notebook_task:
+            notebook_path: ../streaming/01 Ingest ADLS to Landing.py
+            base_parameters:
+              storage_account: ${var.storage_account}
+              container: ${var.source_container}
+              landing_path: /Volumes/${var.catalog}/raw/landing
+              secret_scope: ${var.secret_scope}
+              secret_key: ${var.secret_key}
+
+        - task_key: refresh_pipeline
+          depends_on:
+            - task_key: ingest_adls_to_landing
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.airbnb_streaming_pipeline.id}
+
+  dashboards:
+    boston_airbnb_tourism_insights:
+      display_name: Boston Airbnb – Tourism Insights
+      file_path: ../streaming/Boston Airbnb – Tourism Insights.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}

@@ -1,7 +1,7 @@
 -- Databricks notebook source
 -- MAGIC %md
 -- MAGIC # 03 Gold Layer – Boston tourism star schema
--- MAGIC Part of `airbnb_streaming_pipeline` (runs after bronze/silver). Writes materialized views to `airbnb.gold`.
+-- MAGIC Part of `airbnb_streaming_pipeline` (runs after bronze/silver). Writes materialized views to `${catalog}.gold`.
 -- MAGIC
 -- MAGIC | Table | Grain | Purpose |
 -- MAGIC |---|---|---|
@@ -18,14 +18,14 @@
 
 -- COMMAND ----------
 
-CREATE OR REFRESH MATERIALIZED VIEW airbnb.gold.dim_date
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog}.gold.dim_date
 COMMENT 'Gold: date dimension covering all review and calendar dates, with Boston season and major events'
 AS WITH bounds AS (
   SELECT
-    least((SELECT min(review_date) FROM airbnb.silver.reviews),
-          (SELECT min(calendar_date) FROM airbnb.silver.calendar)) AS start_date,
-    greatest((SELECT max(review_date) FROM airbnb.silver.reviews),
-             (SELECT max(calendar_date) FROM airbnb.silver.calendar)) AS end_date
+    least((SELECT min(review_date) FROM ${catalog}.silver.reviews),
+          (SELECT min(calendar_date) FROM ${catalog}.silver.calendar)) AS start_date,
+    greatest((SELECT max(review_date) FROM ${catalog}.silver.reviews),
+             (SELECT max(calendar_date) FROM ${catalog}.silver.calendar)) AS end_date
 ),
 days AS (
   SELECT explode(sequence(start_date, end_date, INTERVAL 1 DAY)) AS full_date FROM bounds
@@ -60,7 +60,7 @@ FROM days;
 
 -- COMMAND ----------
 
-CREATE OR REFRESH MATERIALIZED VIEW airbnb.gold.dim_neighbourhood
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog}.gold.dim_neighbourhood
 COMMENT 'Gold: neighbourhood dimension with listing centroid and distance to Boston Common'
 AS WITH n AS (
   SELECT
@@ -70,8 +70,8 @@ AS WITH n AS (
     avg(l.latitude) AS centroid_lat,
     avg(l.longitude) AS centroid_lon,
     count(l.listing_id) AS listing_count
-  FROM airbnb.silver.neighbourhoods nb
-  LEFT JOIN airbnb.silver.listings l ON l.neighbourhood_cleansed = nb.neighbourhood
+  FROM ${catalog}.silver.neighbourhoods nb
+  LEFT JOIN ${catalog}.silver.listings l ON l.neighbourhood_cleansed = nb.neighbourhood
   GROUP BY ALL
 )
 SELECT
@@ -89,7 +89,7 @@ FROM n;
 
 -- COMMAND ----------
 
-CREATE OR REFRESH MATERIALIZED VIEW airbnb.gold.dim_listing
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog}.gold.dim_listing
 COMMENT 'Gold: listing dimension (property, host, licence) – current values (SCD 1)'
 AS SELECT
   listing_id AS listing_key,
@@ -120,11 +120,11 @@ AS SELECT
   coalesce(minimum_nights >= 28, false) AS is_long_term_only,
   instant_bookable,
   first_review
-FROM airbnb.silver.listings;
+FROM ${catalog}.silver.listings;
 
 -- COMMAND ----------
 
-CREATE OR REFRESH MATERIALIZED VIEW airbnb.gold.fact_daily_performance
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog}.gold.fact_daily_performance
 COMMENT 'Gold: listing x day for the forward 365-day calendar. is_booked = unavailable (booked or host-blocked); est_revenue is an upper-bound estimate using the current listing price'
 AS SELECT
   CAST(date_format(c.calendar_date, 'yyyyMMdd') AS INT) AS date_key,
@@ -136,12 +136,12 @@ AS SELECT
   CASE WHEN NOT c.available THEN l.price END AS est_revenue,
   c.minimum_nights AS min_nights,
   c.maximum_nights AS max_nights
-FROM airbnb.silver.calendar c
-JOIN airbnb.silver.listings l ON l.listing_id = c.listing_id;
+FROM ${catalog}.silver.calendar c
+JOIN ${catalog}.silver.listings l ON l.listing_id = c.listing_id;
 
 -- COMMAND ----------
 
-CREATE OR REFRESH MATERIALIZED VIEW airbnb.gold.fact_reviews
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog}.gold.fact_reviews
 COMMENT 'Gold: one row per review per listing; review volume is the standard proxy for completed stays'
 AS SELECT
   r.review_id,
@@ -150,12 +150,12 @@ AS SELECT
   xxhash64(l.neighbourhood_cleansed) AS neighbourhood_key,
   r.reviewer_id,
   length(r.comments) AS review_length
-FROM airbnb.silver.reviews r
-JOIN airbnb.silver.listings l ON l.listing_id = r.listing_id;
+FROM ${catalog}.silver.reviews r
+JOIN ${catalog}.silver.listings l ON l.listing_id = r.listing_id;
 
 -- COMMAND ----------
 
-CREATE OR REFRESH MATERIALIZED VIEW airbnb.gold.fact_listing_performance
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog}.gold.fact_listing_performance
 COMMENT 'Gold: listing x scrape date – price, trailing-12-month occupancy/revenue and ratings'
 AS SELECT
   CAST(date_format(last_scraped, 'yyyyMMdd') AS INT) AS snapshot_date_key,
@@ -174,7 +174,7 @@ AS SELECT
   review_scores_cleanliness,
   review_scores_location,
   review_scores_value
-FROM airbnb.silver.listings;
+FROM ${catalog}.silver.listings;
 
 -- COMMAND ----------
 
@@ -187,7 +187,7 @@ FROM airbnb.silver.listings;
 
 -- COMMAND ----------
 
-CREATE OR REFRESH MATERIALIZED VIEW airbnb.gold.investment_scorecard
+CREATE OR REFRESH MATERIALIZED VIEW ${catalog}.gold.investment_scorecard
 COMMENT 'Gold: ranked investment candidates (weighted percentile score of revenue, occupancy, revenue/bedroom, demand, rating)'
 AS WITH base AS (
   SELECT
@@ -196,9 +196,9 @@ AS WITH base AS (
     f.nightly_price, f.estimated_revenue_l365d, f.occupancy_rate_l365d, f.review_scores_rating,
     f.review_scores_location, f.number_of_reviews_ltm,
     round(f.estimated_revenue_l365d / greatest(coalesce(d.bedrooms, 1), 1), 0) AS revenue_per_bedroom
-  FROM airbnb.gold.fact_listing_performance f
-  JOIN airbnb.gold.dim_listing d ON d.listing_key = f.listing_key
-  JOIN airbnb.gold.dim_neighbourhood n ON n.neighbourhood_key = d.neighbourhood_key
+  FROM ${catalog}.gold.fact_listing_performance f
+  JOIN ${catalog}.gold.dim_listing d ON d.listing_key = f.listing_key
+  JOIN ${catalog}.gold.dim_neighbourhood n ON n.neighbourhood_key = d.neighbourhood_key
   WHERE d.room_type = 'Entire home/apt'
     AND d.license_status = 'Licensed'
     AND NOT d.is_long_term_only

@@ -9,7 +9,7 @@
         "  sum(number_of_reviews_ltm) AS reviews_ltm,\n",
         "  percentile_approx(nightly_price, 0.5) AS median_price,\n",
         "  round(sum(estimated_revenue_l365d) / 1e6, 1) AS est_revenue_m\n",
-        "FROM airbnb.gold.fact_listing_performance\n"
+        "FROM gold.fact_listing_performance\n"
       ]
     },
     {
@@ -18,7 +18,7 @@
       "queryLines": [
         "SELECT concat(lpad(d.month, 2, '0'), ' ', d.month_name) AS month_label, d.boston_season,\n",
         "  round(count(*) / 3, 0) AS avg_reviews\n",
-        "FROM airbnb.gold.fact_reviews f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "FROM gold.fact_reviews f JOIN gold.dim_date d USING (date_key)\n",
         "WHERE d.year BETWEEN 2023 AND 2025\n",
         "GROUP BY ALL\n"
       ]
@@ -29,7 +29,7 @@
       "queryLines": [
         "SELECT date_trunc('WEEK', d.full_date) AS week_start,\n",
         "  round(100 * avg(CAST(f.is_booked AS INT)), 1) AS booked_pct\n",
-        "FROM airbnb.gold.fact_daily_performance f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "FROM gold.fact_daily_performance f JOIN gold.dim_date d USING (date_key)\n",
         "GROUP BY 1\n"
       ]
     },
@@ -39,7 +39,7 @@
       "queryLines": [
         "WITH daily AS (\n",
         "  SELECT d.full_date, d.month, d.major_event, avg(CAST(f.is_booked AS INT)) AS b\n",
-        "  FROM airbnb.gold.fact_daily_performance f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "  FROM gold.fact_daily_performance f JOIN gold.dim_date d USING (date_key)\n",
         "  GROUP BY ALL\n",
         "), m AS (\n",
         "  SELECT month, avg(b) AS mb FROM daily WHERE major_event IS NULL GROUP BY month\n",
@@ -58,7 +58,7 @@
       "displayName": "Reviews by year",
       "queryLines": [
         "SELECT d.year, count(*) AS reviews\n",
-        "FROM airbnb.gold.fact_reviews f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "FROM gold.fact_reviews f JOIN gold.dim_date d USING (date_key)\n",
         "WHERE d.year BETWEEN 2012 AND 2025\n",
         "GROUP BY 1\n"
       ]
@@ -68,7 +68,7 @@
       "displayName": "Reviews by weekday",
       "queryLines": [
         "SELECT concat(d.day_of_week, ' ', d.day_name) AS weekday, count(*) AS reviews\n",
-        "FROM airbnb.gold.fact_reviews f JOIN airbnb.gold.dim_date d USING (date_key)\n",
+        "FROM gold.fact_reviews f JOIN gold.dim_date d USING (date_key)\n",
         "WHERE d.year BETWEEN 2023 AND 2025\n",
         "GROUP BY 1\n"
       ]
@@ -84,8 +84,8 @@
         "  round(100 * avg(f.occupancy_rate_l365d), 1) AS occupancy_pct,\n",
         "  round(sum(f.estimated_revenue_l365d) / 1e6, 2) AS est_revenue_m,\n",
         "  round(avg(f.review_scores_location), 2) AS location_score\n",
-        "FROM airbnb.gold.fact_listing_performance f\n",
-        "JOIN airbnb.gold.dim_neighbourhood n USING (neighbourhood_key)\n",
+        "FROM gold.fact_listing_performance f\n",
+        "JOIN gold.dim_neighbourhood n USING (neighbourhood_key)\n",
         "GROUP BY ALL\n"
       ]
     },
@@ -94,9 +94,9 @@
       "displayName": "Active listings map",
       "queryLines": [
         "SELECT l.latitude, l.longitude, l.listing_name, l.room_type, n.neighbourhood_name, f.number_of_reviews_ltm\n",
-        "FROM airbnb.gold.fact_listing_performance f\n",
-        "JOIN airbnb.gold.dim_listing l USING (listing_key)\n",
-        "JOIN airbnb.gold.dim_neighbourhood n ON n.neighbourhood_key = l.neighbourhood_key\n",
+        "FROM gold.fact_listing_performance f\n",
+        "JOIN gold.dim_listing l USING (listing_key)\n",
+        "JOIN gold.dim_neighbourhood n ON n.neighbourhood_key = l.neighbourhood_key\n",
         "WHERE f.number_of_reviews_ltm > 0\n"
       ]
     },
@@ -106,7 +106,7 @@
       "queryLines": [
         "SELECT investment_rank AS rank, listing_name, neighbourhood_name, bedrooms, nightly_price,\n",
         "  estimated_revenue_l365d, revenue_per_bedroom, review_scores_rating, number_of_reviews_ltm, investment_score, listing_url\n",
-        "FROM airbnb.gold.investment_scorecard\n",
+        "FROM gold.investment_scorecard\n",
         "WHERE investment_rank <= 5\n"
       ]
     },
@@ -116,7 +116,7 @@
       "queryLines": [
         "SELECT listing_name, neighbourhood_name, bedrooms, nightly_price, estimated_revenue_l365d,\n",
         "  investment_score, investment_rank <= 5 AS is_top5\n",
-        "FROM airbnb.gold.investment_scorecard\n"
+        "FROM gold.investment_scorecard\n"
       ]
     },
     {
@@ -124,7 +124,7 @@
       "displayName": "Room type & licence",
       "queryLines": [
         "SELECT room_type, license_status, count(*) AS listings\n",
-        "FROM airbnb.gold.dim_listing GROUP BY ALL\n"
+        "FROM gold.dim_listing GROUP BY ALL\n"
       ]
     },
     {
@@ -135,7 +135,7 @@
         "            WHEN host_listing_count <= 10 THEN '2-10 listings'\n",
         "            ELSE '11+ listings' END AS host_size,\n",
         "  count(*) AS listings\n",
-        "FROM airbnb.gold.dim_listing GROUP BY 1\n"
+        "FROM gold.dim_listing GROUP BY 1\n"
       ]
     }
   ],

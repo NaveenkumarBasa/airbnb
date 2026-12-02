@@ -1,0 +1,54 @@
+bundle:
+  name: airbnb
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds the raw/bronze/silver/gold schemas
+  managed_location:
+    description: Storage root for the catalog (the metastore has no default root)
+    default: abfss://unity-catalog-storage@dbstorageds6suvlpd7xuy.dfs.core.windows.net/7405611138208346
+  storage_account:
+    default: rawfiles
+  source_container:
+    description: ADLS container with the source CSVs
+    default: airbnb
+  secret_scope:
+    default: adls
+  secret_key:
+    description: Secret holding the SAS token for storage_account/source_container
+    default: rawfiles-sas
+  warehouse_id:
+    description: SQL warehouse used by the dashboard
+    default: 9b4a3903c7475402
+  schedule_pause_status:
+    default: PAUSED
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://adb-7405611138208346.6.azuredatabricks.net
+    variables:
+      catalog: airbnb_dev
+
+  qa:
+    workspace:
+      host: https://adb-7405611138208346.6.azuredatabricks.net
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: airbnb_qa
+    presets:
+      name_prefix: "[qa] "
+
+  prod:
+    mode: production
+    workspace:
+      host: https://adb-7405611138208346.6.azuredatabricks.net
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: airbnb
+      schedule_pause_status: UNPAUSED
