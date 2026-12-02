@@ -2,22 +2,24 @@
 # MAGIC %md
 # MAGIC # 01 Ingest ADLS to Landing
 # MAGIC
-# MAGIC Copies every CSV in ADLS2 `rawfiles/airbnb` into `/Volumes/airbnb/raw/landing/<entity>/<entity>_<last-modified>.csv`.
+# MAGIC Copies every CSV in ADLS2 `rawfiles/airbnb` into `<landing_path>/<entity>/<entity>_<last-modified>.csv` (default `/Volumes/airbnb_dev/raw/landing`).
 # MAGIC A file is copied only when that version (by last-modified time) hasn't landed yet, so Auto Loader in the pipeline sees each new version once.
-# MAGIC The SAS token is read from the Databricks secret `adls/rawfiles-sas`.
+# MAGIC The SAS token is read from the Databricks secret `<secret_scope>/<secret_key>` (default `adls/rawfiles-sas`).
 
 # COMMAND ----------
 
 # DBTITLE 1,Parameters
 dbutils.widgets.text("storage_account", "rawfiles")
 dbutils.widgets.text("container", "airbnb")
-dbutils.widgets.text("landing_path", "/Volumes/airbnb/raw/landing")
+dbutils.widgets.text("landing_path", "/Volumes/airbnb_dev/raw/landing")
+dbutils.widgets.text("secret_scope", "adls")
+dbutils.widgets.text("secret_key", "rawfiles-sas")
 
 storage_account = dbutils.widgets.get("storage_account")
 container = dbutils.widgets.get("container")
 landing_path = dbutils.widgets.get("landing_path").rstrip("/")
 
-sas = dbutils.secrets.get(scope="adls", key="rawfiles-sas").lstrip("?")
+sas = dbutils.secrets.get(scope=dbutils.widgets.get("secret_scope"), key=dbutils.widgets.get("secret_key")).lstrip("?")
 base_url = f"https://{storage_account}.blob.core.windows.net/{container}"
 
 # COMMAND ----------
