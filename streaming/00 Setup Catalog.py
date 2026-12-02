@@ -2,7 +2,7 @@
 # MAGIC %md
 # MAGIC # 00 Setup Catalog
 # MAGIC
-# MAGIC Creates the environment catalog (`airbnb_dev`, `airbnb_qa` or `airbnb`), the `raw` / `bronze` / `silver` / `gold` schemas and the `raw.landing` volume used by the streaming pipeline. Safe to re-run.
+# MAGIC Creates the environment catalog (`airbnb_dev_<user>`, `airbnb_qa` or `airbnb`), the `raw` / `bronze` / `silver` / `gold` schemas and the `raw.landing` volume used by the streaming pipeline. Safe to re-run.
 
 # COMMAND ----------
 

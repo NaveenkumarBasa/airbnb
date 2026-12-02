@@ -33,7 +33,7 @@ targets:
     workspace:
       host: https://adb-7405611138208346.6.azuredatabricks.net
     variables:
-      catalog: airbnb_dev
+      catalog: airbnb_dev_${workspace.current_user.short_name}
 
   qa:
     workspace:

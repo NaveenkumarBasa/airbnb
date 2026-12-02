@@ -29,7 +29,7 @@ The streaming job, pipeline and dashboard are deployed with a [Databricks Asset 
 
 | Target | Catalog | Deployed by | Schedule |
 |---|---|---|---|
-| `dev` | `airbnb_dev` | pull request to `main` (or `databricks bundle deploy`) | paused |
+| `dev` | `airbnb_dev_<user short name>` (one per deploying identity) | pull request to `main` (or `databricks bundle deploy`) | paused |
 | `qa` | `airbnb_qa` | merge to `main`, then the job runs as a smoke test | paused |
 | `prod` | `airbnb` | publishing a GitHub release | daily 06:00 Europe/London |
 
