@@ -48,10 +48,11 @@ databricks bundle run -t dev airbnb_streaming_job
 3. Make sure each workspace has the secret scope `adls` with key `rawfiles-sas`, or override `secret_scope` / `secret_key` for the target.
 
 ### First prod deploy
-The existing `airbnb_streaming_pipeline` already owns the tables in catalog `airbnb`, so bind the hand-made resources to the bundle instead of creating duplicates:
+The existing `airbnb_streaming_pipeline` already owns the tables in catalog `airbnb`, so bind the hand-made pipeline and job to the bundle instead of creating duplicates. Prod deployment state lives under the deploying identity's home folder, so run these with the same `DATABRICKS_TOKEN` as the GitHub `prod` environment:
 ```bash
+export DATABRICKS_TOKEN=<prod token>
 databricks bundle deployment bind airbnb_streaming_pipeline <pipeline-id> -t prod
 databricks bundle deployment bind airbnb_streaming_job <job-id> -t prod
-databricks bundle deployment bind boston_airbnb_tourism_insights <dashboard-id> -t prod
 databricks bundle deploy -t prod
 ```
+The dashboard is not bound: prod creates a new copy in the bundle folder. Delete the old hand-made dashboard once the new one works.
